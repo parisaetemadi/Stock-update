@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: '22'
 
-      # Same guard the macro and trials workflows use: check the parsing
+      # Same guard the macro workflow uses: check the parsing
       # before trusting what it publishes, since this job commits straight to
       # main and the dashboard reads whatever lands there.
       - name: Check the parsing before trusting it

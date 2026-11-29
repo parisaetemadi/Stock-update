@@ -1,8 +1,10 @@
 # Stock-update
 
-> **Purpose.** Public data feed for a private dashboard. GitHub Actions refreshes market, macro, earnings and biotech JSON on a schedule and commits it here.
+> **Purpose.** Public data feed for a private dashboard. GitHub Actions refreshes market, macro and earnings JSON on a schedule and commits it here.
 
-Public data feed for a personal dashboard.
+Public data feed for a personal dashboard. Market and macro only — biotech
+news and the clinical-trials sweep live in
+[`biotech-news`](https://github.com/parisaetemadi/biotech-news).
 
 GitHub Actions refreshes the JSON files in [`data/`](data/) on a schedule and
 commits them here. The dashboard fetches them directly from
@@ -14,7 +16,6 @@ commits them here. The dashboard fetches them directly from
 | `data/watchlist.json` | Watchlist ticker prices | scheduled 8x daily* |
 | `data/econ.json` | US CPI, US PCE, Canada CPI (year-over-year) | daily |
 | `data/earnings.json` | Next earnings date per ticker | daily |
-| `data/biotech.json` | Biotech news headlines | daily |
 | `data/returns.json` | 1W / 1M / YTD / 1Y / 5Y change per ticker | daily |
 | `data/macro.json` | Index of the macro series: label, units, source, latest reading | 4x daily |
 | `data/macro/<id>.json` | Full history of one macro series | 4x daily |
@@ -52,7 +53,6 @@ public buys two things the dashboard repo can't have:
 - US PCE: FRED (`PCEPI`)
 - Canada CPI: Statistics Canada Web Data Service, with FRED series as fallbacks
 - Earnings dates: Nasdaq public earnings calendar
-- Biotech headlines: Fierce Biotech, Endpoints News, STAT News, BioPharma Dive RSS
 
 No API keys are required, so there are no secrets in this repo.
 

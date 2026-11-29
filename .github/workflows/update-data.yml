@@ -20,9 +20,6 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Fetch biotech headlines
-        run: node scripts/update-biotech.mjs
-
       - name: Fetch macro indicators
         run: node scripts/update-econ.mjs
 
