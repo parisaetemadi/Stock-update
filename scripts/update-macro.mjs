@@ -222,7 +222,9 @@ async function main() {
   // it is missing the digest still publishes, minus its market sentence.
   const returns = (await readJson('data/returns.json', {})).returns || {};
   const stories = (await readJson('data/news.json', {})).stories || [];
-  await writeFile('data/digest.json', JSON.stringify(buildDigest({ releaseLog: log, returns, stories, generatedAt })) + '\n');
+  const instruments = (await readJson('data/market.json', {})).instruments || {};
+  await writeFile('data/digest.json',
+    JSON.stringify(buildDigest({ releaseLog: log, returns, instruments, stories, generatedAt })) + '\n');
 
   const announced = log.filter(e => e.seenAt === generatedAt);
   if (announced.length) console.error(`[macro] new releases: ${announced.map(e => e.id).join(', ')}`);

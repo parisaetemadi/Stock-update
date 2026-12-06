@@ -404,6 +404,16 @@ test('only releases from the last seven days are in the week', () => {
   assert.equal(digest.headline.id, 'payems');
 });
 
+test('the level rides along with the move, and a missing one is null not zero', () => {
+  const markets = weeklyMarkets(
+    { GSPC: { '1W': 1.2 }, BTC: { '1W': -3 } },
+    { GSPC: { price: 7297.07 } }
+  );
+  assert.equal(markets.find(m => m.id === 'GSPC').price, 7297.07);
+  // A price the feed does not have must not read as a price of zero.
+  assert.equal(markets.find(m => m.id === 'BTC').price, null);
+});
+
 test('a week that moved nothing does not claim the index fell 0.0%', () => {
   assert.match(marketSentence(weeklyMarkets({ GSPC: { '1W': -0.004 }, BTC: { '1W': -3 } })), /ended the week flat/);
 });
