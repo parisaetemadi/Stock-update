@@ -21,9 +21,18 @@ export const SERIES = [
 
   // --- United States ---
   { id: 'cpi', fred: 'CPIAUCSL', group: 'United States', label: 'US CPI Inflation', transform: 'yoy', unit: '%', decimals: 1, freq: 'monthly',
+    release: { who: 'US', what: 'inflation' },
     note: 'Consumer price index for all urban consumers, all items, against the same month a year earlier.' },
   { id: 'unrate', fred: 'UNRATE', group: 'United States', label: 'US Unemployment Rate', transform: 'level', unit: '%', decimals: 1, freq: 'monthly',
+    release: { who: 'US', what: 'unemployment' },
     note: 'Share of the US labour force without a job and looking for one. Seasonally adjusted.' },
+  // The jobs report's headline number. PAYEMS is a level — a count of jobs in
+  // thousands — and the figure everyone quotes is the month's change in it, so
+  // the 'diff' transform turns the one into the other rather than charting a
+  // line that only ever creeps upward.
+  { id: 'payems', fred: 'PAYEMS', group: 'United States', label: 'US Jobs Added', transform: 'diff', unit: 'k', decimals: 0, freq: 'monthly',
+    release: { who: 'The US', what: 'jobs' },
+    note: 'Change in total nonfarm payrolls over the month \u2014 the headline of the US jobs report. Seasonally adjusted, in thousands of jobs.' },
 
   // --- Canada ---
   // StatCan first: it is the authority for its own CPI and it is current.
@@ -33,10 +42,22 @@ export const SERIES = [
   // recent before it is used, not merely that it replies.
   { id: 'cacpi', candidates: ['statcan:41690973', 'CANCPIALLMINMEI', 'CPALTT01CAM659N', 'CPALTT01CAM661N'],
     group: 'Canada', label: 'Canada CPI Inflation', transform: 'yoy', unit: '%', decimals: 1, freq: 'monthly',
+    release: { who: 'Canada', what: 'inflation' },
     note: 'Canadian all-items consumer price index against the same month a year earlier.' },
   { id: 'caunrate', candidates: ['LRUNTTTTCAM156S', 'LRUN64TTCAM156S', 'CANURHARMMDSMEI'],
     group: 'Canada', label: 'Canada Unemployment Rate', transform: 'level', unit: '%', decimals: 1, freq: 'monthly',
+    release: { who: 'Canada', what: 'unemployment' },
     note: 'Share of the Canadian labour force without a job and looking for one. Seasonally adjusted.' },
+  // The Labour Force Survey's headline, the Canadian counterpart to payrolls.
+  // StatCan vector 2062811 is total employment, both sexes, 15 and over,
+  // seasonally adjusted, in thousands. No FRED fallback on purpose: the OECD
+  // mirrors of this count persons rather than thousands, so a month's change
+  // taken from one would read 50,300 where StatCan reads 50 \u2014 a fallback
+  // that silently multiplies the chart by a thousand is worse than no chart.
+  { id: 'caemp', candidates: ['statcan:2062811'],
+    group: 'Canada', label: 'Canada Jobs Added', transform: 'diff', unit: 'k', decimals: 0, freq: 'monthly',
+    release: { who: 'Canada', what: 'jobs' },
+    note: 'Change in the number of Canadians employed over the month \u2014 the headline of the Labour Force Survey. Seasonally adjusted, in thousands of jobs.' },
 
   // --- Markets ---
   // A multiple, not a rate, which is why its unit is 'x' and its change is
@@ -230,4 +251,100 @@ export function cutoffISO(now = new Date()) {
 // roughly a third of the bytes, which matters at this length.
 export function pack(rows) {
   return { d: rows.map(r => r.date), v: rows.map(r => Number(r.value.toFixed(4))) };
+}
+
+/* ---------- release headlines ----------
+   - Turns one new macro reading into a sentence the dashboard can print where
+     a hand-written description used to sit.
+   - Only series carrying a `release` descriptor count as news. A Treasury
+     yield moves every weekday and a P/E every day the market opens; neither is
+     an event, and letting them in would mean the tile never said anything but
+     "the 10-year moved a basis point".
+   - Pure and dateless on purpose, so the tests can state the whole input.
+
+   Wording is deliberately plain: what happened, to whom, in which month, and
+   how it compares with the month before. A change is always absolute — a
+   jobless rate going 4.0 to 4.1 rose a tenth of a point, not 2.5%. */
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'];
+
+export function monthName(iso) {
+  return MONTH_NAMES[Number(iso.slice(5, 7)) - 1] ?? iso;
+}
+
+function moveWords(diff, digits, unit) {
+  // A reading can repeat exactly; "up 0.0pp" is not something a person writes.
+  if (!Number.isFinite(diff) || Math.abs(diff) < 0.5 / 10 ** digits) return 'unchanged';
+  const size = Math.abs(diff).toFixed(digits);
+  return `${diff > 0 ? 'up' : 'down'} ${size}${unit === 'k' ? 'k' : 'pp'}`;
+}
+
+export function releaseHeadline(spec, latest, previousValue) {
+  if (!spec?.release || !latest || !Number.isFinite(latest.value)) return null;
+  const { who, what } = spec.release;
+  const digits = spec.decimals ?? 1;
+  const when = monthName(latest.date);
+  const value = latest.value;
+
+  if (what === 'jobs') {
+    // The sign is the story here, so it is spelled out rather than printed as
+    // a minus sign that is easy to miss at the size a tile shows it.
+    const n = Math.abs(value).toFixed(digits);
+    const verb = value >= 0 ? 'added' : 'lost';
+    const base = `${who} ${verb} ${n}k jobs in ${when}`;
+    if (!Number.isFinite(previousValue)) return base;
+    const before = `${previousValue >= 0 ? '' : 'losing '}${Math.abs(previousValue).toFixed(digits)}k`;
+    return `${base}, after ${before} the month before`;
+  }
+
+  const body = `${value.toFixed(digits)}%`;
+  const noun = what === 'inflation' ? 'inflation' : 'unemployment';
+  const base = `${who} ${noun} ${body} in ${when}`;
+  if (!Number.isFinite(previousValue)) return base;
+  return `${base}, ${moveWords(value - previousValue, digits, spec.unit)}`;
+}
+
+/* ---------- the release log ----------
+   A reading's observation date is the month it describes, not the day it was
+   published: October's CPI lands in the middle of November. Sorting by
+   observation date would therefore order the news wrongly — a jobs report out
+   this morning for November would rank below a CPI print for October that
+   came out three weeks ago.
+
+   So the run records when the feed first saw each reading. Comparing this
+   run's index with the last one gives exactly the readings that are new, and
+   those are stamped with the run's own time, which is within hours of the
+   real release because the job runs four times a day. */
+export const RELEASE_LOG_LIMIT = 60;
+
+export function newReleases(specs, series, previous, seenAt) {
+  const out = [];
+  for (const spec of specs) {
+    if (!spec.release) continue;
+    const now = series[spec.id];
+    if (!now?.latest) continue;
+    const was = previous[spec.id]?.latest;
+    if (was && was.date === now.latest.date) continue;   // nothing new published
+    out.push({
+      id: spec.id,
+      label: spec.label,
+      date: now.latest.date,
+      value: now.latest.value,
+      previous: was && Number.isFinite(was.value) ? was.value : null,
+      seenAt,
+      text: releaseHeadline(spec, now.latest, was?.value)
+    });
+  }
+  return out;
+}
+
+export function mergeReleaseLog(existing, fresh, limit = RELEASE_LOG_LIMIT) {
+  // Keyed by series and observation date so a re-run, or a revision arriving
+  // the same day, replaces its entry instead of printing the news twice.
+  const byKey = new Map(existing.map(e => [`${e.id}@${e.date}`, e]));
+  for (const entry of fresh) byKey.set(`${entry.id}@${entry.date}`, entry);
+  return [...byKey.values()]
+    .sort((a, b) => String(b.seenAt).localeCompare(String(a.seenAt)))
+    .slice(0, limit);
 }

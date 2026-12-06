@@ -5,7 +5,8 @@
    one), and thinning that drops or duplicates the boundary observation. */
 
 import assert from 'node:assert/strict';
-import { parseFredCsv, parseMultplTable, toYoY, toDiff, thin, pack, isFresh, stalenessDays, SERIES, candidatesFor } from './macro-series.mjs';
+import { parseFredCsv, parseMultplTable, toYoY, toDiff, thin, pack, isFresh, stalenessDays, SERIES, candidatesFor, releaseHeadline, newReleases, mergeReleaseLog } from './macro-series.mjs';
+import { buildDigest, marketSentence, weeklyMarkets } from './digest.mjs';
 
 let passed = 0;
 function test(name, fn) {
@@ -297,7 +298,23 @@ test('the P/E is a multiple, not a rate', () => {
 
 test('Canada carries no yields', () => {
   const canada = SERIES.filter(s => s.group === 'Canada').map(s => s.id);
-  assert.deepEqual(canada, ['cacpi', 'caunrate']);
+  assert.deepEqual(canada, ['cacpi', 'caunrate', 'caemp']);
+});
+
+test('both jobs reports are a monthly change, counted in thousands', () => {
+  for (const id of ['payems', 'caemp']) {
+    const spec = SERIES.find(s => s.id === id);
+    assert.equal(spec.transform, 'diff', `${id} must chart the month's change, not the level`);
+    assert.equal(spec.unit, 'k');
+  }
+});
+
+/* Canada's employment count comes from StatCan in thousands; FRED's OECD
+   mirrors of it are in persons. A fallback across that boundary would
+   multiply every month's change by a thousand, so there is deliberately no
+   fallback at all. */
+test('Canadian employment has no source that would change its units', () => {
+  assert.deepEqual(candidatesFor(SERIES.find(s => s.id === 'caemp')), ['statcan:2062811']);
 });
 
 test('every series names at least one source, and no id is blank', () => {
@@ -312,6 +329,95 @@ test('every series names at least one source, and no id is blank', () => {
 test('series ids are unique', () => {
   const ids = SERIES.map(s => s.id);
   assert.equal(new Set(ids).size, ids.length);
+});
+
+console.log('releaseHeadline');
+
+const jobsSpec = { id: 'payems', label: 'US Jobs Added', unit: 'k', decimals: 0, release: { who: 'The US', what: 'jobs' } };
+const rateSpec = { id: 'unrate', label: 'US Unemployment Rate', unit: '%', decimals: 1, release: { who: 'US', what: 'unemployment' } };
+
+test('a jobs print says which way it went in words, not just in a sign', () => {
+  assert.equal(releaseHeadline(jobsSpec, { date: '2026-11-01', value: 64 }, 119),
+    'The US added 64k jobs in November, after 119k the month before');
+  assert.equal(releaseHeadline(jobsSpec, { date: '2026-11-01', value: -32 }, -8),
+    'The US lost 32k jobs in November, after losing 8k the month before');
+});
+
+test('a rate change is quoted in points, never as a percentage of a percentage', () => {
+  // 3.9 -> 4.0 is a tenth of a point. As a percentage it would be "up 2.6%",
+  // which is the error this whole file exists to prevent.
+  assert.equal(releaseHeadline(rateSpec, { date: '2026-11-01', value: 4.0 }, 3.9),
+    'US unemployment 4.0% in November, up 0.1pp');
+});
+
+test('a reading that did not move says so rather than printing "up 0.0pp"', () => {
+  assert.equal(releaseHeadline(rateSpec, { date: '2026-11-01', value: 4.0 }, 4.0),
+    'US unemployment 4.0% in November, unchanged');
+});
+
+test('a series with no release descriptor is never news', () => {
+  const yields = SERIES.find(s => s.id === 'dgs10');
+  assert.equal(releaseHeadline(yields, { date: '2026-12-03', value: 5.08 }, 5.07), null);
+});
+
+console.log('the release log');
+
+test('only a new observation date counts as a release', () => {
+  const series = { payems: { latest: { date: '2026-11-01', value: 64 } }, unrate: { latest: { date: '2026-11-01', value: 4 } } };
+  const previous = { unrate: { latest: { date: '2026-11-01', value: 4 } } };   // already published
+  const fresh = newReleases(SERIES, series, previous, '2026-12-05T15:00:00Z');
+  assert.deepEqual(fresh.map(e => e.id), ['payems']);
+});
+
+test('a re-run replaces its own entry instead of printing the news twice', () => {
+  const one = { id: 'payems', date: '2026-11-01', seenAt: '2026-12-05T15:00:00Z', text: 'a' };
+  const again = { id: 'payems', date: '2026-11-01', seenAt: '2026-12-05T22:00:00Z', text: 'b' };
+  const log = mergeReleaseLog([one], [again]);
+  assert.equal(log.length, 1);
+  assert.equal(log[0].text, 'b');
+});
+
+test('the log is newest-published first, not newest-dated first', () => {
+  // October's CPI is published in November, after a jobs report dated the 1st
+  // of the same month. Sorting by observation date would get this backwards.
+  const log = mergeReleaseLog([], [
+    { id: 'cpi', date: '2026-10-01', seenAt: '2026-11-13T13:30:00Z' },
+    { id: 'payems', date: '2026-11-01', seenAt: '2026-12-05T13:30:00Z' }
+  ]);
+  assert.deepEqual(log.map(e => e.id), ['payems', 'cpi']);
+});
+
+console.log('the weekly digest');
+
+const WEEK_NOW = Date.parse('2026-12-06T12:00:00Z');
+
+test('only releases from the last seven days are in the week', () => {
+  const digest = buildDigest({
+    releaseLog: [
+      { id: 'payems', label: 'US Jobs Added', date: '2026-11-01', seenAt: '2026-12-05T13:30:00Z', text: 'x' },
+      { id: 'cpi', label: 'US CPI Inflation', date: '2026-10-01', seenAt: '2026-11-13T13:30:00Z', text: 'y' }
+    ],
+    returns: {}, now: WEEK_NOW
+  });
+  assert.deepEqual(digest.week.releases.map(e => e.id), ['payems']);
+  assert.equal(digest.headline.id, 'payems');
+});
+
+test('a week that moved nothing does not claim the index fell 0.0%', () => {
+  assert.match(marketSentence(weeklyMarkets({ GSPC: { '1W': -0.004 }, BTC: { '1W': -3 } })), /ended the week flat/);
+});
+
+test('an empty feed still produces a digest rather than throwing', () => {
+  const digest = buildDigest({ releaseLog: [], returns: {}, now: WEEK_NOW });
+  assert.equal(digest.headline, null);
+  assert.match(digest.week.summary, /No macro releases/);
+});
+
+test('every release series can actually write a headline', () => {
+  for (const spec of SERIES.filter(s => s.release)) {
+    const text = releaseHeadline(spec, { date: '2026-11-01', value: 1.5 }, 1.2);
+    assert.ok(text && text.length > 10, `${spec.id} produced ${text}`);
+  }
 });
 
 console.log(`\n${passed} passed`);

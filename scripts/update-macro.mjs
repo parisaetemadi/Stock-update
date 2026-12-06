@@ -12,7 +12,8 @@
    publish, and the page skips what isn't there. */
 
 import { writeFile, mkdir, readFile, readdir, unlink } from 'node:fs/promises';
-import { SERIES, candidatesFor, isFresh, stalenessDays, parseFredCsv, parseMultplTable, applyTransform, thin, cutoffISO, pack, FULL_DETAIL_YEARS } from './macro-series.mjs';
+import { SERIES, candidatesFor, isFresh, stalenessDays, parseFredCsv, parseMultplTable, applyTransform, thin, cutoffISO, pack, FULL_DETAIL_YEARS, newReleases, mergeReleaseLog } from './macro-series.mjs';
+import { buildDigest } from './digest.mjs';
 
 const RETRIES = 3;
 
@@ -127,6 +128,14 @@ async function previousIndex() {
   }
 }
 
+async function readJson(path, fallback) {
+  try {
+    return JSON.parse(await readFile(path, 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+
 async function main() {
   const generatedAt = new Date().toISOString();
   const cutoff = cutoffISO();
@@ -195,6 +204,27 @@ async function main() {
     order: SERIES.map(s => s.id).filter(id => series[id]),
     series
   }) + '\n');
+
+  /* The news, written here because this is the only place that knows which
+     readings are new. Comparing this run's index with the last one is what
+     makes "published today" knowable at all: an observation dated 1 November
+     can arrive any time in December, so its own date cannot order the news.
+
+     The log is kept even when nothing is new, so a quiet week still has last
+     week's releases to show rather than an empty section. */
+  const log = mergeReleaseLog(
+    await readJson('data/macro-releases.json', { entries: [] }).then(d => d.entries || []),
+    newReleases(SERIES, series, previous, generatedAt)
+  );
+  await writeFile('data/macro-releases.json', JSON.stringify({ generatedAt, entries: log }) + '\n');
+
+  // The weekly recap leans on returns.json, which a different job writes. If
+  // it is missing the digest still publishes, minus its market sentence.
+  const returns = (await readJson('data/returns.json', {})).returns || {};
+  await writeFile('data/digest.json', JSON.stringify(buildDigest({ releaseLog: log, returns, generatedAt })) + '\n');
+
+  const announced = log.filter(e => e.seenAt === generatedAt);
+  if (announced.length) console.error(`[macro] new releases: ${announced.map(e => e.id).join(', ')}`);
 
   const fresh = Object.keys(series).length - carried.length;
   const parts = [`${fresh}/${SERIES.length} series refreshed`];
