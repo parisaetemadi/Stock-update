@@ -30,12 +30,20 @@ function withinWeek(seenAt, now, days = WEEK_DAYS) {
   return Number.isFinite(t) && now - t <= days * 86400000 && t <= now + 86400000;
 }
 
-export function weeklyMarkets(returns) {
+/* The level as well as the move. "Nasdaq +0.2%" says what happened without
+   saying where it happened from, and the price is already in market.json, so
+   not carrying it was leaving half the answer on the floor. */
+export function weeklyMarkets(returns, instruments = {}) {
   const out = [];
   for (const [id, label] of MARKET_LABELS) {
     const change = returns?.[id]?.['1W'];
     if (!Number.isFinite(change)) continue;
-    out.push({ id, label, changePct: Number(change.toFixed(2)) });
+    const price = instruments?.[id]?.price;
+    out.push({
+      id, label,
+      changePct: Number(change.toFixed(2)),
+      price: Number.isFinite(price) ? price : null
+    });
   }
   return out;
 }
@@ -69,14 +77,14 @@ export function marketSentence(markets) {
   return parts.join(', ') + '.';
 }
 
-export function buildDigest({ releaseLog = [], returns = {}, now = Date.now(), generatedAt }) {
+export function buildDigest({ releaseLog = [], returns = {}, instruments = {}, stories = [], now = Date.now(), generatedAt }) {
   // The log is already newest-first, so the head of it is the latest news.
   const headline = releaseLog[0]
     ? { id: releaseLog[0].id, date: releaseLog[0].date, seenAt: releaseLog[0].seenAt, text: releaseLog[0].text }
     : null;
 
   const releases = releaseLog.filter(e => withinWeek(e.seenAt, now));
-  const markets = weeklyMarkets(returns);
+  const markets = weeklyMarkets(returns, instruments);
   const from = new Date(now - WEEK_DAYS * 86400000).toISOString().slice(0, 10);
 
   const lines = [];
@@ -97,6 +105,11 @@ export function buildDigest({ releaseLog = [], returns = {}, now = Date.now(), g
       from,
       to: new Date(now).toISOString().slice(0, 10),
       releases: releases.map(({ id, label, date, text, seenAt }) => ({ id, label, date, text, seenAt })),
+      // What the week's reporting was about, next to what the week's numbers
+      // did. The stories come from news.json and are headlines other people
+      // wrote: the page prints them as text and never as markup.
+      stories: stories.filter(s => s?.title).map(({ title, source, link, at, outlets }) =>
+        ({ title, source, link, at, outlets })),
       markets,
       summary: lines.join(' ')
     }
