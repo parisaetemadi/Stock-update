@@ -44,6 +44,13 @@ jobs:
       - name: Check the parsing and transforms before trusting them
         run: node scripts/macro-series.test.mjs
 
+      # Before the macro run, because update-macro.mjs folds data/news.json
+      # into the digest. A failure here is not fatal: the digest simply keeps
+      # whatever stories the last run published.
+      - name: Fetch the week's finance news
+        run: node scripts/update-news.mjs
+        continue-on-error: true
+
       - name: Fetch macro history
         run: node scripts/update-macro.mjs
 

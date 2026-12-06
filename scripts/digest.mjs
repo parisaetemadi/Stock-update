@@ -69,7 +69,7 @@ export function marketSentence(markets) {
   return parts.join(', ') + '.';
 }
 
-export function buildDigest({ releaseLog = [], returns = {}, now = Date.now(), generatedAt }) {
+export function buildDigest({ releaseLog = [], returns = {}, stories = [], now = Date.now(), generatedAt }) {
   // The log is already newest-first, so the head of it is the latest news.
   const headline = releaseLog[0]
     ? { id: releaseLog[0].id, date: releaseLog[0].date, seenAt: releaseLog[0].seenAt, text: releaseLog[0].text }
@@ -97,6 +97,11 @@ export function buildDigest({ releaseLog = [], returns = {}, now = Date.now(), g
       from,
       to: new Date(now).toISOString().slice(0, 10),
       releases: releases.map(({ id, label, date, text, seenAt }) => ({ id, label, date, text, seenAt })),
+      // What the week's reporting was about, next to what the week's numbers
+      // did. The stories come from news.json and are headlines other people
+      // wrote: the page prints them as text and never as markup.
+      stories: stories.filter(s => s?.title).map(({ title, source, link, at, outlets }) =>
+        ({ title, source, link, at, outlets })),
       markets,
       summary: lines.join(' ')
     }

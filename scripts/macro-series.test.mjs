@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { parseFredCsv, parseMultplTable, toYoY, toDiff, thin, pack, isFresh, stalenessDays, SERIES, candidatesFor, releaseHeadline, newReleases, mergeReleaseLog } from './macro-series.mjs';
 import { buildDigest, marketSentence, weeklyMarkets } from './digest.mjs';
+import { parseRss, splitSource, stripEntities, topStories, isStory, cluster } from './news.mjs';
 
 let passed = 0;
 function test(name, fn) {
@@ -418,6 +419,55 @@ test('every release series can actually write a headline', () => {
     const text = releaseHeadline(spec, { date: '2026-11-01', value: 1.5 }, 1.2);
     assert.ok(text && text.length > 10, `${spec.id} produced ${text}`);
   }
+});
+
+console.log('the news feed');
+
+const RSS = `<rss><channel>
+<item><title>Bitcoin Tumbles Below $42,000 on AI-Driven Encryption Fears - Bloomberg.com</title><link>https://x/1</link><pubDate>Thu, 03 Dec 2026 12:00:00 GMT</pubDate></item>
+<item><title>Bitcoin plunges on fears of A.I. attacks on encryption - The New York Times</title><link>https://x/2</link><pubDate>Thu, 03 Dec 2026 13:00:00 GMT</pubDate></item>
+<item><title><![CDATA[Fed to raise interest rates this month &amp; again early next year - Reuters]]></title><link>https://x/3</link><pubDate>Wed, 02 Dec 2026 09:00:00 GMT</pubDate></item>
+<item><title>Nissan Motor Co., Ltd. (NSANY) Stock Price, News, Quote &amp; History - Yahoo</title><link>https://x/4</link><pubDate>Wed, 02 Dec 2026 09:00:00 GMT</pubDate></item>
+<item><title>10 Best Stocks to Buy Now - Some Blog</title><link>https://x/5</link><pubDate>Wed, 02 Dec 2026 09:00:00 GMT</pubDate></item>
+</channel></rss>`;
+
+test('the outlet is split off the title, not left mid-sentence', () => {
+  assert.deepEqual(splitSource('Bitcoin falls sharply overnight - Reuters'),
+    { text: 'Bitcoin falls sharply overnight', source: 'Reuters' });
+  // A hyphenated headline with no outlet must not lose its tail.
+  assert.equal(splitSource('A well-known problem').text, 'A well-known problem');
+});
+
+test('entities and CDATA are decoded, markup is dropped', () => {
+  assert.equal(stripEntities('<![CDATA[Fed &amp; Treasury <b>act</b>]]>'), 'Fed & Treasury act');
+  assert.equal(stripEntities('Up 5&#37; &#x2014; a record'), 'Up 5% — a record');
+});
+
+test('quote pages and listicles are not stories', () => {
+  assert.equal(isStory('Nissan Motor Co., Ltd. (NSANY) Stock Price, News, Quote & History'), false);
+  assert.equal(isStory('10 Best Stocks to Buy Now'), false);
+  assert.equal(isStory('Stock Market News for Dec 4, 2026'), false);
+  assert.equal(isStory('Bitcoin Tumbles Below $42,000 on AI-Driven Encryption Fears'), true);
+});
+
+test('the same story from two outlets is one story, counted twice', () => {
+  const stories = topStories(parseRss(RSS), 6);
+  const bitcoin = stories.find(s => /bitcoin/i.test(s.title));
+  assert.ok(bitcoin, 'the bitcoin story is missing');
+  assert.equal(bitcoin.outlets, 2);
+  // The junk rows were filtered, so only the two real stories survive.
+  assert.equal(stories.length, 2);
+});
+
+test('coverage decides the order, not recency', () => {
+  const stories = topStories(parseRss(RSS), 6);
+  assert.match(stories[0].title, /bitcoin/i);
+});
+
+test('the digest carries the stories through', () => {
+  const digest = buildDigest({ releaseLog: [], returns: {}, stories: topStories(parseRss(RSS)), now: WEEK_NOW });
+  assert.equal(digest.week.stories.length, 2);
+  assert.ok(digest.week.stories.every(s => s.title && 'outlets' in s));
 });
 
 console.log(`\n${passed} passed`);
