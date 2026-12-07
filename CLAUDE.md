@@ -33,6 +33,20 @@ Standing instructions from the owner. Read this first; don't re-confirm them in 
 - Keep schedules low-frequency and fixed-time. `*/10` produced 13 runs in 72 hours; fixed daily entries fired 53/53.
 - `node scripts/macro-series.test.mjs` before pushing.
 
+## Tool output discipline
+- Pipe noisy commands: `cmd 2>&1 | tail -5`. Never let a stack trace print twice.
+- A command that fails the same way twice: stop and change approach, don't retry a third time.
+- Don't `cat` a data file to inspect it — query one field (`python3 -c`, `jq -r`).
+- One scratch script, re-run with an argument. Never `try2.js` … `try8.js`.
+
+## Checking a change here cheaply
+- The dashboard reads the artefact pushed to `raw.githubusercontent.com`, not this working
+  copy. A local edit proves nothing until it is committed and pushed.
+- Don't run the whole fetch script to test one field — it hits the APIs for everything.
+  Patch `data/*.json` with a short script and let the scheduled Action regenerate it.
+- `node scripts/macro-series.test.mjs 2>&1 | tail -5` when `scripts/` changed. A data-only
+  change doesn't need it — say so instead of running it.
+
 ## Answering style
 
 - **Max 2-3 sentences. Direct, on point, no fluff.** No preamble, no recap, no restating
