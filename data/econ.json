@@ -1,5 +1,9 @@
 {
-  "generatedAt": "2026-12-10T01:09:51.253Z",
+  "generatedAt": "2026-12-11T03:58:10.588Z",
+  "us": {
+    "cpiYoY": 3.6770105083888187,
+    "period": "November 2026"
+  },
   "usPce": {
     "pceYoY": 3.844588778464666,
     "period": "October 2026"
