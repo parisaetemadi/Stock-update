@@ -1,15 +1,11 @@
 {
-  "generatedAt": "2026-12-14T02:14:17.428Z",
+  "generatedAt": "2026-12-15T08:05:37.717Z",
   "us": {
     "cpiYoY": 3.6770105083888187,
     "period": "November 2026"
   },
-  "usPce": {
-    "pceYoY": 3.844588778464666,
-    "period": "October 2026"
-  },
   "canada": {
-    "cpiYoY": 3.0852994555353863,
-    "period": "October 2026"
+    "cpiYoY": 2.357920193470378,
+    "period": "November 2026"
   }
 }
