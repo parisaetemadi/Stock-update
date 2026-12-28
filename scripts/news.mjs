@@ -33,10 +33,12 @@ export function stripEntities(text) {
 
 /* Google News appends " - Outlet" to every title. Keeping it would put the
    outlet in the middle of the sentence the page prints, and would also make
-   two reports of the same story look like different stories to the clusterer. */
+   two reports of the same story look like different stories to the clusterer.
+   Short titles are split too: left whole, a site's topic pages ("NTT news -
+   MLQ.ai") share the outlet name and cluster into one widely covered story. */
 export function splitSource(title) {
   const at = title.lastIndexOf(' - ');
-  if (at < 12 || title.length - at > 44) return { text: title, source: '' };
+  if (at < 1 || title.length - at > 44) return { text: title, source: '' };
   return { text: title.slice(0, at).trim(), source: title.slice(at + 3).trim() };
 }
 
@@ -53,6 +55,7 @@ const NOT_A_STORY = [
   /^\d+\s+(stocks|etfs|funds|picks|reasons|things)\b/i,
   /^stock market news for\b/i,                      // a daily roundup, not a story
   /\b(weekly|daily|midday|premarket) (market )?(wrap|roundup|recap|movers|update)\b/i,
+  /^(\S+ ){1,6}news$/i,                             // a topic page: "Lenovo news"
   /\bmotley fool\b/i,
   /\bsponsored\b/i
 ];

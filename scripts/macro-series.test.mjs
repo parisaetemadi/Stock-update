@@ -460,6 +460,13 @@ test('quote pages and listicles are not stories', () => {
   assert.equal(isStory('Bitcoin Tumbles Below $42,000 on AI-Driven Encryption Fears'), true);
 });
 
+test('topic pages from one site do not cluster into a story', () => {
+  const rss = ['NTT', 'Lenovo', 'Vantage Data Centers', 'NH Investment & Securities']
+    .map(n => `<item><title>${n} news - MLQ.ai</title><link>https://x/${n}</link></item>`).join('');
+  assert.deepEqual(parseRss(rss), []);
+  assert.equal(isStory('Bitcoin slides after bad news on inflation'), true);
+});
+
 test('the same story from two outlets is one story, counted twice', () => {
   const stories = topStories(parseRss(RSS), 6);
   const bitcoin = stories.find(s => /bitcoin/i.test(s.title));
