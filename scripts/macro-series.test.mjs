@@ -460,6 +460,15 @@ test('quote pages and listicles are not stories', () => {
   assert.equal(isStory('Bitcoin Tumbles Below $42,000 on AI-Driven Encryption Fears'), true);
 });
 
+test('unfilled templates and error pages are not stories', () => {
+  for (const bad of ['META_TITLE_QUOTE', 'META_TITLE_QUOTE for NVDA', '{{ page.title }} today', 'undefined stock falls',
+    'Access Denied', '404 Not Found', 'article.headline.main']) {
+    assert.equal(isStory(bad), false, bad);
+  }
+  const digest = buildDigest({ stories: [{ title: 'META_TITLE_QUOTE' }, { title: 'Fed holds rates steady' }], now: WEEK_NOW });
+  assert.deepEqual(digest.week.stories.map(s => s.title), ['Fed holds rates steady']);
+});
+
 test('topic pages from one site do not cluster into a story', () => {
   const rss = ['NTT', 'Lenovo', 'Vantage Data Centers', 'NH Investment & Securities']
     .map(n => `<item><title>${n} news - MLQ.ai</title><link>https://x/${n}</link></item>`).join('');

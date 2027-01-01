@@ -4,13 +4,18 @@
    - Source is Google News' RSS search, which needs no key. Several topical
      queries rather than one, so markets, the Fed, crypto and the AI stories
      that move them all get a look in.
-   - A query that fails is skipped; the rest still publish. Everything failing
-     leaves the previous file alone rather than publishing an empty week.
+   - Google answers bursts with 429, so queries are spaced out and retried.
+   - A query that still fails is skipped. When most fail, the previous file is
+     left alone: one topic's leftovers are not the week's news.
    - Nothing here is trusted: titles are stripped of markup in news.mjs and the
      page inserts them as text. */
 
 import { writeFile, readFile } from 'node:fs/promises';
 import { parseRss, topStories } from './news.mjs';
+
+const RETRY_MS = [5000, 20000, 45000];
+const GAP_MS = 3000;
+const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 const QUERIES = [
   'stock market OR wall street',
@@ -26,10 +31,14 @@ const STORY_LIMIT = 6;
 const feedUrl = q =>
   `https://news.google.com/rss/search?q=${encodeURIComponent(`${q} when:${DAYS}d`)}&hl=en-US&gl=US&ceid=US:en`;
 
-async function fetchQuery(q) {
+async function fetchQuery(q, attempt = 0) {
   const res = await fetch(feedUrl(q), {
     headers: { 'User-Agent': 'Mozilla/5.0 (compatible; dashboard-cron)', Accept: 'application/rss+xml,application/xml' }
   });
+  if ((res.status === 429 || res.status >= 500) && attempt < RETRY_MS.length) {
+    await sleep(RETRY_MS[attempt]);
+    return fetchQuery(q, attempt + 1);
+  }
   if (!res.ok) throw new Error(`http ${res.status}`);
   return parseRss(await res.text());
 }
@@ -40,7 +49,8 @@ async function main() {
   const items = [];
   const failed = [];
 
-  for (const q of QUERIES) {
+  for (const [n, q] of QUERIES.entries()) {
+    if (n > 0) await sleep(GAP_MS);
     try {
       const got = await fetchQuery(q);
       items.push(...got);
@@ -51,8 +61,8 @@ async function main() {
     }
   }
 
-  if (items.length === 0) {
-    console.error('[news] every query failed — keeping the previous file');
+  if (items.length === 0 || failed.length > QUERIES.length / 2) {
+    console.error(`[news] ${failed.length} of ${QUERIES.length} queries failed — keeping the previous file`);
     return;
   }
 

@@ -7,7 +7,9 @@
      thing to an importance score available without an editor, so items are
      clustered and the clusters ranked by how many outlets covered them.
    - Everything is treated as untrusted text. Titles are stripped of markup and
-     entities and are never inserted as HTML by the page. */
+     entities and are never inserted as HTML by the page.
+   - A title an outlet published unfilled ("META_TITLE_QUOTE") or an error
+     page's title is not a story, however many outlets it clusters with. */
 
 const STOP = new Set(`a an the and or but of for to in on at by with from as is are was were be been
 being this that these those it its they them their what which who whom how why when where will would
@@ -73,7 +75,15 @@ const outletRank = source => {
   return at < 0 ? MAJOR.length : at;
 };
 
-export const isStory = title => !NOT_A_STORY.some(rx => rx.test(title));
+const BROKEN_TITLE = [
+  /^\S*$/,                                          // one token is a key, not a headline
+  /\w_\w/,                                          // META_TITLE_QUOTE, page_title
+  /\{\{|\}\}|\$\{|<%|%>|%[sd]\b|\[object /,         // unrendered templates
+  /^(undefined|null)\b|\bNaN\b/,
+  /^(untitled|lorem ipsum|access denied|page not found|just a moment|(403|404) (forbidden|not found|error))\b/i
+];
+
+export const isStory = title => ![...BROKEN_TITLE, ...NOT_A_STORY].some(rx => rx.test(title));
 
 export function parseRss(xml) {
   const out = [];

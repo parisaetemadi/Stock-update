@@ -8,7 +8,11 @@
      observation date — see the release log in macro-series.mjs for why those
      differ.
    - The week is seven days back from the run, which is the window a reader
-     means by "this week" on a page they open on any day. */
+     means by "this week" on a page they open on any day.
+   - Stories are screened again here, since news.json can be an older file kept
+     from before a filter existed. */
+
+import { isStory } from './news.mjs';
 
 export const WEEK_DAYS = 7;
 
@@ -108,7 +112,7 @@ export function buildDigest({ releaseLog = [], returns = {}, instruments = {}, s
       // What the week's reporting was about, next to what the week's numbers
       // did. The stories come from news.json and are headlines other people
       // wrote: the page prints them as text and never as markup.
-      stories: stories.filter(s => s?.title).map(({ title, source, link, at, outlets }) =>
+      stories: stories.filter(s => s?.title && isStory(s.title)).map(({ title, source, link, at, outlets }) =>
         ({ title, source, link, at, outlets })),
       markets,
       summary: lines.join(' ')
